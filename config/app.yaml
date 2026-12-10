@@ -1,0 +1,42 @@
+# 本地开发和试点的默认配置。从含 README.md 和 pyproject.toml 的项目根目录运行 CLI。
+server:
+  # 本地资料查看 API 的监听地址，仅支持回环地址。
+  host: 127.0.0.1
+  # 本地资料查看 API 的监听端口。
+  port: 8081
+
+retrieval:
+  # 一次 RAGFlow 检索请求的超时，单位为秒。
+  timeout_seconds: 30
+  # CLI 只请求第一页，此值限制该页最多返回的分片数。
+  page_size: 10
+  # 混合检索中关键词相似度的权重，范围为 0 到 1。
+  keywords_similarity_weight: 0.3
+  # 分片进入检索结果的相似度阈值，范围为 0 到 1。
+  similarity_threshold: 0.2
+  # 开启后请求知识编译产物，范围仍限定在指定文档。
+  include_knowledge_compilation: false
+
+ingestion:
+  # prepare 从这里读取待 MinerU 解析的原件。相对路径按当前工作目录解析。
+  # 业务原件目录可在 .env 中用 ECOAGRI_SOURCE_DIR 覆盖。
+  source_dir: var/inbox
+  # 转换和归档的输出根目录。每个 UUID 子目录保存原件副本、两版 Markdown 和图片等附件。
+  # 相对路径同样按当前工作目录解析。可用 .env 中的 ECOAGRI_ARCHIVE 覆盖。
+  # 输入目录和输出目录须独立存放。
+  output_dir: var/archive
+  # MinerU OCR 模式。auto 自动判断，txt 提取文本层，ocr 使用 OCR。
+  ocr_mode: auto
+  # 需要生成图注时，所选模型须由 ECOAGRI_VISION_URL 对应的接口提供并支持图片输入。
+  vision_model: deepseek-flash
+  # 处理和发布的 HTTP 客户端超时，单位为秒。异步任务另受下方等待预算限制。
+  request_timeout_seconds: 60
+  # 每次 MinerU 任务状态查询遇到连接或读取超时后最多重试的次数，0 表示关闭。
+  mineru_task_query_retries: 2
+  # 图片分片的完整 JSON 请求体上限（字节），含 Base64 图片、UTF-8 图注和字段。
+  # 默认对应 RAGFlow v1.0 的 JSON 上限，部署时填服务与反向代理实际接受的较小上限。
+  ragflow_image_max_body_bytes: 1048576
+  # MinerU 转换和 RAGFlow 正文分片各自的等待上限，单位为秒。
+  task_timeout_seconds: 1800
+  # 异步任务轮询和 MinerU 查询超时重试的间隔，单位为秒。
+  poll_seconds: 3

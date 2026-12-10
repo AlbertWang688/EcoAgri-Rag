@@ -1,0 +1,13 @@
+.DS_Store
+.venv/
+.cache/
+.pytest_cache/
+__pycache__/
+*.egg-info/
+.env
+.env.*
+!.env.example
+var/
+ecoagri-backup-*.json
+ecoagri-proposed-*.json
+ecoagri-after-*.json

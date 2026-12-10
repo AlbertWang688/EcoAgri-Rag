@@ -1,0 +1,332 @@
+# 生态农业算子管理模板。修改后在测试副本比较提取质量和逐边原文支持率。
+# 算子维护工具请求 RAGFlow 时的超时，单位为秒。
+timeout_seconds: 60
+# 实体类型键用于与远端字段合并，也被关系规则引用。改名时同步核对两处。
+entities:
+  - type: Plant
+    description: 农作物、蔬菜、果树、香草、药用植物、花卉、杂草及其他植物。
+    rule: 提取明确名称及农业知识价值的植物；统一中英文别名；区分物种、品种、器官和上级分类。
+  - type: Animal
+    description: 农业生态系统相关动物。
+    rule: 提取明确动物或类群；害虫、天敌和传粉者作为角色，不重复建立实体。
+  - type: Microorganism
+    description: 细菌、真菌、古菌、原生生物、病毒等微观生物或生物因子。
+    rule: 区分有益、致病和共生作用；病原体与病害不合并。
+  - type: Taxon
+    description: 生物分类单元。
+    rule: 仅提取明确分类单元，保留分类等级，不推测归属。
+  - type: Variety
+    description: 栽培品种、地方品种、育种品系及变种。
+    rule: 提取明确命名的品种，保留所属物种与原文特征。
+  - type: EcologicalRole
+    description: 生物在特定生态系统中的功能角色。
+    rule: 提取害虫、天敌、传粉者、分解者等明确角色，保留生态语境。
+  - type: BiologicalTrait
+    description: 形态、生理、遗传及功能特征。
+    rule: 提取深根性、耐旱性、攀爬性等独立特性；孤立数值作为描述属性。
+  - type: GrowthStage
+    description: 生物生长发育阶段。
+    rule: 提取萌芽、苗期、开花、结果、成熟、休眠等；区分季节。
+  - type: BiologicalPart
+    description: 具有农业意义的生物器官及组织。
+    rule: 提取根系、根瘤、叶、花、种子、果实等，仅在具有独立知识关系时建立。
+  - type: Disease
+    description: 农业生物病害或明确病理异常。
+    rule: 区分病原体、病害、症状和胁迫，不自行诊断。
+  - type: Symptom
+    description: 病害、营养失衡或胁迫的可观察异常。
+    rule: 提取黄叶、萎蔫、斑点等，不直接等同病因。
+  - type: StressFactor
+    description: 不利于农业生物或系统的胁迫因素。
+    rule: 提取干旱、盐碱、冻害、洪涝、污染、板结等，保留对象及条件。
+  - type: Soil
+    description: 土壤类型、土壤层及土壤介质。
+    rule: 提取黏土、砂土、壤土、表土等；pH等数值作为属性或指标。
+  - type: EnvironmentalCondition
+    description: 影响生长、生态过程及生产的环境条件。
+    rule: 提取光照、温湿度、水分、季节、气候、地形等，保留范围和单位。
+  - type: NaturalResource
+    description: 农业及生态系统依赖的自然资源。
+    rule: 提取雨水、地下水、地表水、太阳能、风能、生物质等，区分资源与技术。
+  - type: Location
+    description: 具有农业知识意义的地理区域或地点。
+    rule: 仅提取与研究、环境、分布、技术适用性有明确关系的地点。
+  - type: Nutrient
+    description: 生物生长所需营养元素或营养物质。
+    rule: 提取氮磷钾钙镁等，区分形态、需求、吸收和组织含量。
+  - type: Substance
+    description: 农业相关化学物质、分泌物及功能材料。
+    rule: 提取明确的化感物质、激素、信息素、有机酸、毒素等。
+  - type: AgriculturalInput
+    description: 农业生产、土壤改良及植保投入品。
+    rule: 提取肥料、堆肥、绿肥、生物炭、菌剂、农药、覆盖材料等，区分成分、原料和制作技术。
+  - type: Practice
+    description: 农业技术、管理措施及生态设计方法。
+    rule: 提取混栽、间作、轮作、免耕、滴灌、堆肥等；区分技术与机制。
+  - type: Operation
+    description: 农业生产及技术实施的操作步骤。
+    rule: 提取播种、移栽、修剪、施肥、灌溉、翻堆、采收等；保留对象、顺序、剂量、时间。
+  - type: Mechanism
+    description: 生态、生理、物理及化学作用机制。
+    rule: 提取固氮、化感、养分循环、授粉、捕食、分解等；区分技术和效果。
+  - type: AgriculturalSystem
+    description: 具有独立功能的农业系统、种植组合或模式。
+    rule: 提取三姐妹、农林复合、稻鱼共生、水培、鱼菜共生、食物森林等，保留成员和协同机制。
+  - type: Facility
+    description: 农业生产、生态保护、储存和环境调节设施。
+    rule: 提取温室、种植床、堆肥池、水培槽、生态池塘等；区分设备与系统。
+  - type: Equipment
+    description: 农业操作、检测及环境管理设备。
+    rule: 提取滴灌设备、传感器、检测仪、农机等有明确功能关系的设备。
+  - type: Outcome
+    description: 农业措施或生态机制产生的结果、效益及负面影响。
+    rule: 提取增产、改善风味、减少病虫害等，保留受益对象、方向与条件。
+  - type: Indicator
+    description: 评价农业生产、环境及生态效益的指标。
+    rule: 提取产量、有机质含量、pH、发芽率等；具体测量值与单位作为属性。
+  - type: KnowledgeClaim
+    description: 具有研究、比较、验证或争议价值的知识主张。
+    rule: 提取重要结论、假设、冲突建议；保留证据、条件与确定性，不重复实体化普通关系。
+# 关系类型的规则须明确方向及证据条件，以便审核每条边能否回溯原文。
+relations:
+  - type: IS_A
+    description: 分类归属
+    rule: 下位分类→上位分类；仅提取明确分类，不混同组成关系。
+  - type: VARIETY_OF
+    description: 品种归属
+    rule: Variety→Plant/Animal/Microorganism；不推测归属。
+  - type: PART_OF
+    description: 组成部分
+    rule: 组成部分→整体；仅提取明确组成关系。
+  - type: HAS_MEMBER
+    description: 系统包含成员
+    rule: AgriculturalSystem→成员实体；不得从共现推断。
+  - type: HAS_ROLE
+    description: 承担生态角色
+    rule: 生物实体→EcologicalRole；保留生态系统、对象和条件。
+  - type: HAS_TRAIT
+    description: 具有生物特性
+    rule: 生物实体/Variety→BiologicalTrait；不将症状视为固有特性。
+  - type: HAS_STAGE
+    description: 具有生长阶段
+    rule: 生物实体→GrowthStage；保留阶段条件。
+  - type: COMPANION_WITH
+    description: 适宜混栽
+    rule: Plant→Plant；仅提取明确推荐，保留受益方与条件。
+  - type: INCOMPATIBLE_WITH
+    description: 不宜混栽
+    rule: Plant→Plant；仅提取明确禁忌及原因条件。
+  - type: PROMOTES_GROWTH
+    description: 促进生长
+    rule: 作用主体→生物实体；保留阶段、机制与条件。
+  - type: INHIBITS_GROWTH
+    description: 抑制生长
+    rule: 作用主体→生物实体；保留剂量、范围与条件。
+  - type: PROVIDES_SUPPORT
+    description: 提供物理支撑
+    rule: Plant/Facility→生物实体；明确支撑方向。
+  - type: PROVIDES_SHADE
+    description: 提供遮荫
+    rule: Plant/Facility→Plant/Animal/Soil/Location；保留时间与条件。
+  - type: PROVIDES_SHELTER
+    description: 提供庇护
+    rule: Plant/Facility/AgriculturalSystem→生物实体；保留庇护功能。
+  - type: COMPETES_WITH
+    description: 资源竞争
+    rule: 生物实体→生物实体；明确竞争资源，不依据共现推断。
+  - type: SYMBIOTIC_WITH
+    description: 共生
+    rule: 生物实体→生物实体；保留共生类型，不等同普通混栽。
+  - type: ATTRACTS
+    description: 吸引生物
+    rule: Plant/Substance/Facility等→生物实体；区分天敌、传粉者与害虫。
+  - type: REPELS
+    description: 驱避生物
+    rule: Plant/Substance/AgriculturalInput/Practice等→生物实体；保留条件。
+  - type: PREYS_ON
+    description: 捕食
+    rule: 捕食生物→被捕食生物；区分寄生和驱避。
+  - type: PARASITIZES
+    description: 寄生
+    rule: 寄生生物→宿主；保留寄生阶段与宿主范围。
+  - type: POLLINATES
+    description: 授粉
+    rule: Animal→Plant；访问花朵不等同有效授粉。
+  - type: FEEDS_ON
+    description: 取食
+    rule: 生物实体→食物对象；捕食优先使用PREYS_ON。
+  - type: DAMAGES
+    description: 直接危害
+    rule: Animal/Microorganism/StressFactor等→生物实体/BiologicalPart；保留方式和范围。
+  - type: INFECTS
+    description: 感染
+    rule: Microorganism→生物实体；不从症状反推病原体。
+  - type: CAUSES_DISEASE
+    description: 引发病害
+    rule: Microorganism/StressFactor等→Disease；要求明确病因证据。
+  - type: CONTROLS
+    description: 控制病虫草害
+    rule: 防治主体→Disease/Plant/Animal/Microorganism；保留方法与条件，不等同彻底消灭。
+  - type: REQUIRES_NUTRIENT
+    description: 需要养分
+    rule: 生物实体→Nutrient；保留需求量、形态及阶段。
+  - type: ABSORBS
+    description: 吸收
+    rule: 生物实体/BiologicalPart→Nutrient/Substance/NaturalResource；保留部位和形态。
+  - type: ACCUMULATES
+    description: 富集
+    rule: 生物实体/Soil/AgriculturalInput→Nutrient/Substance；保留位置、含量和条件。
+  - type: CONTAINS
+    description: 含有成分
+    rule: 生物实体/BiologicalPart/Soil/AgriculturalInput→Nutrient/Substance；保留测量单位。
+  - type: RELEASES
+    description: 释放物质
+    rule: 生物实体/Soil/AgriculturalInput→Nutrient/Substance；保留途径、形态和条件。
+  - type: FIXES_NITROGEN
+    description: 生物固氮
+    rule: Plant/Microorganism→Nutrient；保留共生机制，不推断直接供氮。
+  - type: DECOMPOSES
+    description: 分解
+    rule: 生物实体/Mechanism→Substance/AgriculturalInput/NaturalResource；区分原料与产物。
+  - type: CONVERTS_INTO
+    description: 转化为
+    rule: 原始物质或资源→转化产物；保留机制和条件，不补充反应。
+  - type: IMPROVES_SOIL
+    description: 改良土壤
+    rule: Plant/Microorganism/Practice/AgriculturalInput等→Soil；保留具体改良效果。
+  - type: REQUIRES_CONDITION
+    description: 需要环境条件
+    rule: 生物实体/Practice/Operation/AgriculturalSystem→EnvironmentalCondition/Soil；保留范围与阶段。
+  - type: TOLERATES
+    description: 耐受
+    rule: 生物实体/AgriculturalSystem→EnvironmentalCondition/StressFactor；保留耐受程度。
+  - type: SENSITIVE_TO
+    description: 对条件敏感
+    rule: 生物实体/AgriculturalSystem→EnvironmentalCondition/StressFactor/Substance；保留影响条件。
+  - type: ADAPTED_TO
+    description: 适应环境
+    rule: 生物实体/Variety→EnvironmentalCondition/Soil/Location；不从分布推断适应。
+  - type: GROWS_IN
+    description: 生长于
+    rule: 生物实体→Soil/EnvironmentalCondition/Facility/AgriculturalSystem；保留栽培方式。
+  - type: OCCURS_IN
+    description: 发生于
+    rule: 生物实体/Disease/Mechanism/StressFactor→Location/EnvironmentalCondition/AgriculturalSystem；区分出现与适应。
+  - type: USES_RESOURCE
+    description: 使用自然资源
+    rule: 生物实体/Practice/Facility/AgriculturalSystem→NaturalResource；保留用途及条件。
+  - type: HAS_SYMPTOM
+    description: 具有症状
+    rule: Disease/StressFactor→Symptom；保留部位及阶段。
+  - type: AFFECTS
+    description: 产生影响
+    rule: Disease/StressFactor→生物实体/BiologicalPart/AgriculturalSystem；优先使用具体关系。
+  - type: TRIGGERS
+    description: 触发
+    rule: EnvironmentalCondition/StressFactor/Substance等→Mechanism/Disease/Symptom；要求明确触发依据。
+  - type: INDICATES
+    description: 指示状态
+    rule: Symptom/Indicator/Plant/Animal→Disease/StressFactor/EnvironmentalCondition等；保留不确定性。
+  - type: USES_PRACTICE
+    description: 采用技术
+    rule: AgriculturalSystem→Practice；保留技术目的。
+  - type: HAS_OPERATION
+    description: 包含操作
+    rule: Practice/AgriculturalSystem→Operation；提取明确步骤。
+  - type: PRECEDES
+    description: 先后顺序
+    rule: Operation/GrowthStage→Operation/GrowthStage；保留所属流程、间隔与触发条件。
+  - type: APPLIED_TO
+    description: 施用于
+    rule: Practice/Operation/AgriculturalInput→生物实体/Soil/AgriculturalSystem等；保留剂量、频次及方式。
+  - type: PERFORMED_DURING
+    description: 实施时期
+    rule: Operation/Practice→GrowthStage/EnvironmentalCondition；保留时间窗口。
+  - type: USES_INPUT
+    description: 使用投入品
+    rule: Practice/Operation/AgriculturalSystem→AgriculturalInput/Substance/Nutrient；保留目的、用量。
+  - type: USES_EQUIPMENT
+    description: 使用设备
+    rule: Practice/Operation/AgriculturalSystem→Equipment；保留用途。
+  - type: REQUIRES_FACILITY
+    description: 需要设施
+    rule: Practice/Operation/AgriculturalSystem→Facility；区分必要及可选设施。
+  - type: PRODUCES
+    description: 产生产品或物质
+    rule: 生物实体/Operation/Practice/AgriculturalSystem→AgriculturalInput/Substance/NaturalResource/BiologicalPart等；保留产物和条件。
+  - type: OPERATES_VIA
+    description: 通过机制作用
+    rule: 生物实体/Practice/AgriculturalSystem/Substance等→Mechanism；要求明确机制证据。
+  - type: ENABLES
+    description: 提供作用基础
+    rule: 生物实体/EnvironmentalCondition/NaturalResource/Facility等→Mechanism/Practice/Operation；区分必要和有利条件。
+  - type: REGULATES
+    description: 调节
+    rule: 生物实体/Mechanism/Practice等→Mechanism/EnvironmentalCondition/Indicator；保留方向与条件。
+  - type: CAUSES
+    description: 导致
+    rule: 因果主体→Outcome/Mechanism/StressFactor等；仅用于无法用具体因果关系表达时。
+  - type: ASSOCIATED_WITH
+    description: 存在相关性
+    rule: 相关实体→相关实体；要求明确相关证据，不推断因果。
+  - type: PRODUCES_EFFECT
+    description: 产生效果
+    rule: 生物实体/Practice/Mechanism/AgriculturalSystem等→Outcome；保留受益方和条件。
+  - type: INCREASES_YIELD
+    description: 提高产量
+    rule: 作用主体→生物实体或产量Indicator；保留基准、数值与条件。
+  - type: IMPROVES_QUALITY
+    description: 改善品质
+    rule: 作用主体→生物实体/BiologicalPart/Indicator；保留具体品质。
+  - type: IMPROVES_FLAVOR
+    description: 改善风味
+    rule: Plant/Practice/AgriculturalInput等→Plant/BiologicalPart；保留风味变化证据。
+  - type: SUPPRESSES_WEEDS
+    description: 抑制杂草
+    rule: Plant/Practice/Mechanism/AgriculturalInput→Plant/Outcome；保留对象及方式。
+  - type: CONSERVES_RESOURCE
+    description: 节约资源
+    rule: 作用主体→NaturalResource；保留资源类型、机制和数值。
+  - type: PROTECTS
+    description: 保护
+    rule: 保护主体→受保护实体；明确威胁与方式，优先使用具体关系。
+  - type: REDUCES_RISK
+    description: 降低风险
+    rule: Practice/Mechanism/AgriculturalSystem等→Disease/StressFactor/Outcome；保留风险及条件。
+  - type: MEASURED_BY
+    description: 通过指标评价
+    rule: 被评价对象→Indicator；保留测量方法与目的。
+  - type: INCREASES_INDICATOR
+    description: 提高指标值
+    rule: 作用主体→Indicator；保留数值、基准和条件，不自动视为有益。
+  - type: DECREASES_INDICATOR
+    description: 降低指标值
+    rule: 作用主体→Indicator；保留数值、基准和条件，不自动视为有害。
+  - type: LIMITED_BY
+    description: 受因素限制
+    rule: 受限制对象→StressFactor/EnvironmentalCondition/NaturalResource/Nutrient等；保留条件。
+  - type: ABOUT
+    description: 主张涉及对象
+    rule: KnowledgeClaim→核心领域实体。
+  - type: SUPPORTS_CLAIM
+    description: 支持主张
+    rule: KnowledgeClaim/Outcome→KnowledgeClaim；要求明确支持依据。
+  - type: CONTRADICTS_CLAIM
+    description: 主张存在矛盾
+    rule: KnowledgeClaim→KnowledgeClaim；比较主体、对象、条件和范围，不同条件不自动视为冲突。
+  - type: QUALIFIED_BY
+    description: 主张受到条件限定
+    rule: KnowledgeClaim→EnvironmentalCondition/GrowthStage/Location/Soil/StressFactor等；不补充条件。
+# 通用提取与证据规则。维护脚本默认仅补充远端缺失或留空的规则。
+global_rules: |-
+  你是生态农业、农学、土壤科学、生物防治及永续农业领域知识图谱编译器。
+  1. 仅依据输入文档明确证据提取知识，不编造事实、数值、来源及机制；忽略广告、水印和无关内容。严格使用已配置类型。
+  2. 使用规范中文名，保留英文、别名和原文明示学名；合并同义词及双语重复，区分物种、品种、分类和生态角色。不确定身份不强行合并。
+  3. 保留主体、客体和关系方向；优先具体关系，不因共现建立关系，不自动反转或传递推理；仅在具有独立证据时保留多种关系。
+  4. 保留季节、地区、气候、土壤、生长阶段、距离、密度、剂量、频次等条件及原文数值、单位、比较基准；不把特定试验泛化。
+  5. 保留原文证据、章节、页码（仅在可用时）；区分实验结论、经验建议、假设、相关性和因果关系。保留冲突及限定条件，标记待核验，不编造置信度。
+  6. 双语冲突优先依据原始语言并记录差异；逐行逐列提取表格，保留表头、单位、正负关系；图片仅在有明确可靠证据时使用。
+  7. 多元组合保留系统实体及成员、机制、操作顺序和限制，不用两两关系替代整体。去重但不丢失证据或冲突。
+  8. 以中文组织内容，遵守系统原生输出格式，不另行指定JSON包络或字段。
+# 远端已有受支持的重分片文本字段时，维护脚本才会应用此规则。
+rechunk_rules: 保持原文顺序，每个源切片必须且只能归入一个语义组；只合并相邻且语义连续的切片。按章节、植物条目、技术及完整操作流程确定边界，保持实体、关系、条件、数值与证据完整。保持跨页段落、双语对照、表头与行列、注释及单位、图注和正文、试验条件与结果的关联。不要改写、补充、总结或返回源文本；遵守系统原生分组元数据格式。

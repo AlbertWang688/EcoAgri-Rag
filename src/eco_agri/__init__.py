@@ -1,0 +1,1 @@
+"""EcoAgri-RAG application."""

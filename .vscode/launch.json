@@ -1,0 +1,40 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "EcoAgri: prepare → verify",
+            "type": "debugpy",
+            "request": "launch",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "program": "${workspaceFolder}/.vscode/prepare_and_verify.py",
+            "cwd": "${workspaceFolder}",
+            "envFile": "",
+            "console": "integratedTerminal",
+            "args": ["--", "${input:sourceName}"]
+        },
+        {
+            "name": "EcoAgri: verify",
+            "type": "debugpy",
+            "request": "launch",
+            "python": "${workspaceFolder}/.venv/bin/python",
+            "program": "${workspaceFolder}/.venv/bin/eco-agri",
+            "cwd": "${workspaceFolder}",
+            "envFile": "",
+            "console": "integratedTerminal",
+            "args": ["verify", "${input:revision}"]
+        }
+    ],
+    "inputs": [
+        {
+            "id": "sourceName",
+            "type": "promptString",
+            "description": "输入原件目录中的文件名",
+            "default": "豆类蔬菜.pdf"
+        },
+        {
+            "id": "revision",
+            "type": "promptString",
+            "description": "输入已有归档版本的 UUID"
+        }
+    ]
+}
