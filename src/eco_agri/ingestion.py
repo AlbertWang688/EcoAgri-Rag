@@ -5,6 +5,7 @@ import hashlib
 import json
 import shutil
 import tempfile
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -15,7 +16,8 @@ import httpx
 from eco_agri.archive import archive, attachment_path, checksum, manifest, open_archive_input, regular_file, role_path, verify
 from eco_agri.ingestion_http import VISION_PROMPT, MinerU, Vision
 from eco_agri.media import (
-    Figure, InvalidMinerUZip, load_figures, local_image_references, prepare_markdown, reviewed_captions, unpack,
+    Figure, InvalidMinerUZip, format_missing_figures, load_figures, local_image_references, prepare_markdown,
+    reviewed_captions, unpack,
 )
 from eco_agri.ragflow_publish import RagFlow
 from eco_agri.settings import Ingestion
@@ -144,10 +146,15 @@ def prepare(
             )
 
 
-def review(root: Path, revision: UUID, reviewed: Path) -> UUID:
+def review(
+    root: Path, revision: UUID, reviewed: Path, *,
+    confirm_missing: Callable[[list[Figure]], bool] | None = None,
+) -> UUID:
     """把审核稿归档为新版本，沿用指定版本的原件、转换稿和附件。
 
-    审核可修改正文和图注。图号、图片链接及图注条目须与原图映射一致，校验失败时退出。
+    审核可修改正文和图注。保留图片的图号、图片链接及图注条目须与原图映射一致；若审核稿
+    删除了部分已登记图片，调用 `confirm_missing` 确认是否以审核稿为准，确认后同步更新
+    新版本的 `figures.json`（保留原件与转换稿依赖的附件文件），未确认则中止归档。
     """
     verify(root, revision)
     data = manifest(root, revision)
@@ -161,12 +168,29 @@ def review(root: Path, revision: UUID, reviewed: Path) -> UUID:
                            original_name=data["files"]["original"]["name"])
     figures = load_figures(directory, data)
     with open_archive_input(reviewed, "published") as source:
-        reviewed_captions(source.read().decode("utf-8"), figures)
-    return archive(
-        root, role_path(directory, data, "original"), role_path(directory, data, "converted"), reviewed,
-        attachments={key: attachment_path(directory, key) for key in data["attachments"]},
-        original_name=data["files"]["original"]["name"],
-    )
+        captions = reviewed_captions(source.read().decode("utf-8"), figures, allow_missing=True)
+    missing = [figure for figure in figures if figure.id not in captions]
+    attachments = {key: attachment_path(directory, key) for key in data["attachments"]}
+    if not missing:
+        return archive(
+            root, role_path(directory, data, "original"), role_path(directory, data, "converted"), reviewed,
+            attachments=attachments, original_name=data["files"]["original"]["name"],
+        )
+    if confirm_missing is None:
+        raise ValueError(f"发布稿缺少已登记图片的说明：{format_missing_figures(missing)}")
+    if not confirm_missing(missing):
+        raise ValueError("已取消审核归档，请补全缺失图片说明后重试")
+    kept = [figure for figure in figures if figure.id in captions]
+    index_data = json.loads(attachment_path(directory, "figures.json").read_text("utf-8"))
+    index_data["figures"] = [asdict(figure) for figure in kept]
+    with tempfile.TemporaryDirectory(dir=root) as temporary:
+        updated_index = Path(temporary) / "figures.json"
+        updated_index.write_text(json.dumps(index_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        attachments["figures.json"] = updated_index
+        return archive(
+            root, role_path(directory, data, "original"), role_path(directory, data, "converted"), reviewed,
+            attachments=attachments, original_name=data["files"]["original"]["name"],
+        )
 
 
 def publish(

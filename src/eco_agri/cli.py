@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from urllib.parse import quote
 from uuid import UUID
 
 from eco_agri.archive import archive, backup, verify
@@ -28,6 +29,10 @@ def main(argv: list[str] | None = None) -> None:
     review = commands.add_parser("review", help="将修改后的 Markdown 保存为新版本并保留图片")
     review.add_argument("revision", type=UUID)
     review.add_argument("markdown", type=Path)
+    review.add_argument(
+        "--accept-missing-images", action="store_true",
+        help="审核稿删除了部分已登记图片时，跳过交互确认直接以审核稿为准",
+    )
     publish = commands.add_parser("publish", help="确认审核后上传指定版本到 RAGFlow")
     publish.add_argument("revision", type=UUID)
     publish.add_argument("--retry-parse", action="store_true", help="重试这一份失败或取消的文档分片")
@@ -79,7 +84,8 @@ def main(argv: list[str] | None = None) -> None:
         if args.command == "review":
             from eco_agri.ingestion import review
 
-            print(review(root, args.revision, args.markdown))
+            confirm = (lambda _: True) if args.accept_missing_images else confirm_missing_figures
+            print(review(root, args.revision, args.markdown, confirm_missing=confirm))
             return
         if args.command == "serve":
             import uvicorn
@@ -96,6 +102,20 @@ def main(argv: list[str] | None = None) -> None:
             print("OK")
     except (OSError, ValueError) as exc:
         parser.exit(1, f"错误：{error_message(exc)}\n")
+
+
+def confirm_missing_figures(missing) -> bool:
+    """向 stderr 展示审核稿缺失的图片链接并询问用户。非交互终端拒绝静默移除。"""
+    lines = ["审核稿缺少以下已登记图片："]
+    for figure in missing:
+        lines.append(f"  - {figure.id}：{quote(figure.key, safe='/')}")
+    if not sys.stdin.isatty():
+        raise ValueError(
+            "\n".join(lines) + "\n请补全缺失图片说明，或在确认以审核稿为准时附加 --accept-missing-images"
+        )
+    print("\n".join(lines), file=sys.stderr)
+    print("是否以审核稿为准（从新版本中移除以上图片登记）？[y/N] ", end="", file=sys.stderr, flush=True)
+    return sys.stdin.readline().strip().lower() in {"y", "yes"}
 
 
 def error_message(exc: OSError | ValueError) -> str:

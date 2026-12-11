@@ -269,8 +269,17 @@ def load_figures(directory: Path, manifest: dict) -> list[Figure]:
     return figures
 
 
-def reviewed_captions(text: str, figures: list[Figure]) -> dict[str, str]:
-    """从审核稿提取按图号索引的图注。每个图号须恰好出现一次，且保留原图片链接。"""
+def format_missing_figures(figures: list[Figure]) -> str:
+    """格式化缺失图片的图号与相对链接，供终端提示与错误信息复用。"""
+    return "、".join(f"{figure.id} ({quote(figure.key, safe='/')})" for figure in figures)
+
+
+def reviewed_captions(text: str, figures: list[Figure], *, allow_missing: bool = False) -> dict[str, str]:
+    """从审核稿提取按图号索引的图注。每个出现的图号须唯一，且保留原图片链接。
+
+    `allow_missing` 为 False 时，审核稿缺少已登记图片会报错并列出缺失图号与相对链接；
+    为 True 时返回审核稿中实际保留的图注，由调用方决定如何处理缺失项。
+    """
     captions = {}
     indexed = {figure.id: figure for figure in figures}
     for token in MARKDOWN.parse(text):
@@ -287,6 +296,8 @@ def reviewed_captions(text: str, figures: list[Figure]) -> dict[str, str]:
         if not caption:
             raise ValueError(f"{figure_id} 缺少审核后的图片说明")
         captions[figure_id] = caption
-    if captions.keys() != indexed.keys():
-        raise ValueError("发布稿缺少已登记图片的说明")
+    if not allow_missing:
+        missing = [figure for figure in figures if figure.id not in captions]
+        if missing:
+            raise ValueError(f"发布稿缺少已登记图片的说明：{format_missing_figures(missing)}")
     return captions

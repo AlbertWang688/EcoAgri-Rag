@@ -668,3 +668,86 @@ def test_unsafe_zip_and_markdown_image_boundaries(tmp_path):
         "![ref][diagram]\n\n[diagram]: images/diagram.png\n"
     )
     assert list(image_references(markdown)) == [(3, "images/chart.png"), (9, "images/diagram.png")]
+
+
+def test_review_prompts_and_updates_figures_when_images_removed(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "archive"
+    source = tmp_path / "fixture.pdf"
+    source.write_bytes(SOURCE)
+    options = Ingestion(poll_seconds=0.001)
+    fake = FakeServices(repeat_image=True)
+    transport = httpx.MockTransport(fake.respond)
+    with httpx.Client(transport=transport) as http:
+        revision = prepare(http, ENV, options, root, source)
+
+    original_md = (root / str(revision) / "published.md").read_text("utf-8")
+    # 模拟审核时删除无用的第二处图片及其说明。
+    trimmed = tmp_path / "reviewed.md"
+    trimmed.write_text(original_md.split("\n## 第二处", 1)[0] + "\n", encoding="utf-8")
+
+    # 直接调用 review 且不传确认回调时，报错并指出缺失图号和图片相对链接。
+    with pytest.raises(ValueError, match=r"图-002 \(images/page_3_image_0\.png\)"):
+        review(root, revision, trimmed)
+
+    monkeypatch.setattr(cli, "environment", lambda: {**ENV, "ECOAGRI_ARCHIVE": str(root)})
+
+    class FakeStdin(io.StringIO):
+        def __init__(self, text: str, *, tty: bool):
+            super().__init__(text)
+            self._tty = tty
+
+        def isatty(self) -> bool:
+            return self._tty
+
+    # 1. 非交互终端未传 --accept-missing-images 时，拒绝静默删除并列出缺失链接。
+    monkeypatch.setattr("sys.stdin", FakeStdin("", tty=False))
+    with pytest.raises(SystemExit) as error:
+        cli.main(["review", str(revision), str(trimmed)])
+    assert error.value.code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "图-002：images/page_3_image_0.png" in captured.err
+    assert "--accept-missing-images" in captured.err
+
+    # 2. 交互终端输入 n 时，取消归档且不产生新版本。
+    monkeypatch.setattr("sys.stdin", FakeStdin("n\n", tty=True))
+    with pytest.raises(SystemExit) as error:
+        cli.main(["review", str(revision), str(trimmed)])
+    assert error.value.code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "图-002：images/page_3_image_0.png" in captured.err
+    assert "已取消审核归档" in captured.err
+    assert [item.name for item in root.iterdir() if not item.name.startswith(".")] == [str(revision)]
+
+    # 3. 交互终端输入 y 时，以审核稿为准生成新版本，stdout 仅输出新 UUID，figures.json 同步移除已删图片。
+    monkeypatch.setattr("sys.stdin", FakeStdin("y\n", tty=True))
+    cli.main(["review", str(revision), str(trimmed)])
+    captured = capsys.readouterr()
+    assert "图-002：images/page_3_image_0.png" in captured.err
+    reviewed = UUID(captured.out.strip())
+    assert reviewed != revision
+    verify(root, reviewed)
+    mapping = json.loads((root / str(reviewed) / "figures.json").read_text("utf-8"))
+    assert mapping["vision_model"] == "deepseek-flash"
+    assert [row["id"] for row in mapping["figures"]] == ["图-001"]
+
+    with httpx.Client(transport=transport) as http:
+        assert publish(http, ENV, options, root, reviewed) == {
+            "revision": str(reviewed), "status": "READY", "image_chunks": 1,
+        }
+    assert [row["content"].split(" · ")[0] for row in fake.chunks[1:]] == ["图-001"]
+
+    # 4. 删除全部图片并传 --accept-missing-images 时，非交互模式下可直接归档并发布纯正文。
+    no_images = tmp_path / "no-images.md"
+    no_images.write_text("# 索引样本\n\n测试区 A-07。\n", encoding="utf-8")
+    monkeypatch.setattr("sys.stdin", FakeStdin("", tty=False))
+    cli.main(["review", "--accept-missing-images", str(reviewed), str(no_images)])
+    text_only = UUID(capsys.readouterr().out.strip())
+    verify(root, text_only)
+    assert json.loads((root / str(text_only) / "figures.json").read_text("utf-8"))["figures"] == []
+    fake_text_only = FakeServices(has_images=False)
+    with httpx.Client(transport=httpx.MockTransport(fake_text_only.respond)) as http:
+        assert publish(http, ENV, options, root, text_only) == {
+            "revision": str(text_only), "status": "READY", "image_chunks": 0,
+        }
